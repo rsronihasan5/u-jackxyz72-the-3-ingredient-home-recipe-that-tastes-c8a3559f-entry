@@ -7,6 +7,7 @@ Python standard library only.
 """
 
 import os
+import re
 import shutil
 
 LINE = (
@@ -18,6 +19,12 @@ OUTPUT_DIR = "/output"
 OUTPUT_PATH = os.path.join(OUTPUT_DIR, "entry.txt")
 
 
+INGREDIENTS = ("potatoes", "butter", "Parmesan")
+# A fourth named ingredient would break the brief, so guard against the
+# usual sneaks (seasonings and cooking fats count as ingredients here).
+FORBIDDEN_EXTRAS = ("salt", "pepper", "oil", "garlic", "lemon", "herb")
+
+
 def validate(line):
     if "\n" in line or "\r" in line:
         raise ValueError("entry must be a single line")
@@ -25,6 +32,14 @@ def validate(line):
         raise ValueError("entry must be 1-160 characters")
     if not line.strip():
         raise ValueError("entry must not be only whitespace")
+    for name in INGREDIENTS:
+        if name not in line:
+            raise ValueError(f"entry must name ingredient: {name}")
+    lowered = line.lower()
+    for extra in FORBIDDEN_EXTRAS:
+        # Whole words only: "boiled" must not trip the "oil" guard.
+        if re.search(rf"\b{extra}\b", lowered):
+            raise ValueError(f"entry names a fourth ingredient: {extra}")
 
 
 def clean_output_dir(path):
@@ -43,6 +58,12 @@ def main():
     clean_output_dir(OUTPUT_DIR)
     with open(OUTPUT_PATH, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(LINE + "\n")
+    # Round-trip check: what landed on disk must be the validated line.
+    with open(OUTPUT_PATH, encoding="utf-8") as fh:
+        written = fh.read()
+    if written != LINE + "\n":
+        raise ValueError("written entry does not match the validated line")
+    validate(written.rstrip("\n"))
 
 
 if __name__ == "__main__":
